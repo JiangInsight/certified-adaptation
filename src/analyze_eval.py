@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from paths import PAPER, RESULTS
+from texnum import macro, num
 from series import constant_series
 NAMES = {"full": "Unconstrained", "clip0.5": r"Constant $\lambda=0.5$", "ogd": "OGD on $\\lambda$",
          "abprod": "(A,B)-Prod", "myopic": "Myopic budget", "realized": "Realized budget",
@@ -38,12 +39,10 @@ def load(stride, tag=MAIN_TAG):
 def fmt(x, nd=1):
     if not np.isfinite(x):
         return "--"
-    if round(x, nd) == 0:
-        x = 0.
     if abs(x) >= 1e4:
         e = int(np.floor(np.log10(abs(x))))
         return f"${'-' if x < 0 else ''}{abs(x) / 10 ** e:.1f}\\!\\times\\!10^{{{e}}}$"
-    return f"{x:.{nd}f}"
+    return num(x, nd)
 
 
 def main_table(d, alpha):
@@ -179,12 +178,12 @@ def write_violations(br, path, alpha=0.02):
              r"\cmidrule(lr){2-4}\cmidrule(lr){5-7}",
              r"Controller & Any & Late & End & Any & Late & End\\", r"\midrule"]
     for c in UNSAFE:
-        cells = [NAMES[c]] + [f"{g.loc[(c, dom), k]:.1f}" for dom in ("public", "river") for k in ("any", "late", "final")]
+        cells = [NAMES[c]] + [num(g.loc[(c, dom), k]) for dom in ("public", "river") for k in ("any", "late", "final")]
         lines.append(" & ".join(cells) + r"\\")
     lines.append(r"\midrule")
     safe = [c for c in SAFE if c != "w1"]
     worst = {dom: max(br.loc[(dom, c), alpha] for c in safe) for dom in ("public", "river")}
-    cells = [r"All certified"] + [f"{worst[dom]:.1f}" for dom in ("public", "river") for _ in range(3)]
+    cells = [r"All certified"] + [num(worst[dom]) for dom in ("public", "river") for _ in range(3)]
     lines += [" & ".join(cells) + r"\\", r"\bottomrule", r"\end{tabular}"]
     path.write_text("\n".join(lines) + "\n")
 
@@ -240,7 +239,7 @@ def main():
 
 
 def _m(name, value):
-    return "\\newcommand{\\" + name + "}{" + str(value) + "}"
+    return macro(name, value)
 
 
 DSNAMES = {"ETTh1": "ETTh1", "ETTh2": "ETTh2", "ETTm1": "ETTm1", "ETTm2": "ETTm2", "Electricity": "Electricity",

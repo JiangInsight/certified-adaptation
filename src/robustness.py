@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from paths import PAPER, RESULTS
+from texnum import macro, num
 from series import constant_series
 A = RESULTS / "certified_analysis_s4"
 CONTROLLERS = ("full", "clip0.5", "ogd", "abprod", "myopic", "realized", "separate", "exact", "exact_ogd")
@@ -72,10 +73,9 @@ def summary(d, alpha, proposals):
 def fmt(x):
     if not np.isfinite(x):
         return "--"
-    x = 0. if round(x, 1) == 0 else x
     if abs(x) >= 1e3:
-        return f"{x:.0f}"
-    return f"{x:.1f}"
+        return num(x, 0)
+    return num(x)
 
 
 def write_table(r, alpha, path):
@@ -106,7 +106,7 @@ def write_macros(r, alpha, path):
     out = []
 
     def m(name, v):
-        out.append("\\newcommand{\\" + name + "}{" + v + "}")
+        out.append(macro(name, v))
     uncert = ("full", "clip0.5", "ogd", "myopic", "realized")
     for study, k in MACRO.items():
         if (study, "exact") not in r.index:

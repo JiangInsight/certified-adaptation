@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 
 from paths import PAPER, RESULTS
+from texnum import num
 A = RESULTS / "certified_analysis_s4"
 T = PAPER / "tables"
 NAMES = {"full": "Unconstrained", "clip0.5": r"Constant $\lambda=0.5$", "ogd": r"OGD on $\lambda$",
@@ -25,7 +26,7 @@ def viol_by_alpha():
     for c in ("full", "clip0.5", "ogd", "abprod", "myopic", "realized", "separate", "vintage", "exact", "exact_ogd"):
         if c == "separate":
             lines.append(r"\midrule")
-        lines.append(" & ".join([NAMES[c]] + [f"{br.loc[(dom, c), a]:.1f}" for dom in ("public", "river")
+        lines.append(" & ".join([NAMES[c]] + [num(br.loc[(dom, c), a]) for dom in ("public", "river")
                                               for a in alphas]) + r"\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     write(T / "supp_viol_alpha.tex", lines)
@@ -43,8 +44,8 @@ def clocks():
         if r.alpha not in (0.02, 0.05):
             continue
         bb = b[(b.clock == r.clock) & (b.delay == r.delay) & (np.isclose(b.alpha, r.alpha))].iloc[0]
-        lines.append(" & ".join([name[k], f"{r.alpha:g}", f"{bb.myopic:.1f}", f"{bb.realized:.1f}",
-                                 f"{bb.exact:.1f}", f"{r.dvol:.2f}", f"{r.dvol_p95:.2f}"]) + r"\\")
+        lines.append(" & ".join([name[k], f"{r.alpha:g}", num(bb.myopic), num(bb.realized),
+                                 num(bb.exact), num(r.dvol, 2), num(r.dvol_p95, 2)]) + r"\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     write(T / "supp_clocks.tex", lines)
 
@@ -64,8 +65,8 @@ def stride():
         if prev is not None and r.group != prev:
             lines.append(r"\midrule")
         prev = r.group
-        lines.append(" & ".join([label[r.group], f"{int(r.delay)}", f"{int(r.stride)}", f"{r.t240:.2f}", f"{r.t720:.2f}",
-                                 f"{r['all']:.2f}", f"{r.myopic:.1f}", f"{r.realized:.1f}"]) + r"\\")
+        lines.append(" & ".join([label[r.group], f"{int(r.delay)}", f"{int(r.stride)}", num(r.t240, 2), num(r.t720, 2),
+                                 num(r['all'], 2), num(r.myopic), num(r.realized)]) + r"\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     write(T / "supp_stride.tex", lines)
 

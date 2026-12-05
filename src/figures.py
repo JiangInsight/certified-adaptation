@@ -14,102 +14,21 @@ from certify_eval import self_score
 
 FIG = PAPER / "figures"
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
-INK, INK2, GRID = "#191919", "#666666", "#d9d9d9"
+INK, INK2, GRID, SHADE = "#191919", "#666666", "#e3e3e3", "#fdf1ed"
 COL = 3.5
 
 plt.rcParams.update({
-    "font.family": "serif", "font.size": 8, "axes.labelsize": 8, "axes.titlesize": 8,
-    "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7, "axes.edgecolor": INK2,
-    "axes.labelcolor": INK, "xtick.color": INK2, "ytick.color": INK2, "axes.linewidth": .6,
-    "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42, "ps.fonttype": 42,
-    "lines.linewidth": 1.2, "axes.grid": True, "grid.color": GRID, "grid.linewidth": .4,
+    "font.family": "serif",
+    "font.serif": ["Palatino Linotype", "TeX Gyre Pagella", "URW Palladio L", "Palatino", "DejaVu Serif"],
+    "mathtext.fontset": "custom", "mathtext.rm": "serif", "mathtext.it": "serif:italic",
+    "mathtext.bf": "serif:bold", "font.size": 8, "axes.labelsize": 8, "axes.titlesize": 8,
+    "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7, "legend.frameon": False,
+    "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2, "ytick.color": INK2,
+    "axes.linewidth": .6, "axes.spines.top": False, "axes.spines.right": False, "axes.titlepad": 4,
+    "xtick.major.size": 2.5, "ytick.major.size": 2.5, "xtick.major.width": .6, "ytick.major.width": .6,
+    "pdf.fonttype": 42, "ps.fonttype": 42, "lines.linewidth": 1.2, "axes.grid": True,
+    "grid.color": GRID, "grid.linewidth": .5,
 })
-
-
-def trajectory(path, proposal, alpha, out):
-    z = np.load(path)
-    y, o, b, q = z["truth"], z["t"].astype(np.int64), z["frozen"], z[proposal]
-    s = E.realized_scale(b, y, o, self_score(b))
-    budget = alpha * np.cumsum(s)
-    curves = {}
-    lams = {}
-    for ctrl in ("full", "myopic", "exact"):
-        a, lam, _ = fast.certify(b, q, y, o, s, alpha, ctrl)
-        curves[ctrl] = np.cumsum(charges(a, b, y))
-        lams[ctrl] = lam
-    days = (o - o[0]) / 24.
-    fig, (ax, bx) = plt.subplots(2, 1, figsize=(COL, 2.9), sharex=True,
-                                 gridspec_kw=dict(height_ratios=(2.2, 1), hspace=.12))
-    ax.plot(days, budget, color=INK, ls="--", lw=1., label="Allowance $B_k$")
-    style = dict(full=(BLUE, "-", "Unconstrained"), myopic=(ORANGE, "-.", "Myopic budget"),
-                 exact=(AQUA, "-", r"\textsc{Cert}"))
-    for k, (c, ls, lab) in style.items():
-        ax.plot(days, curves[k], color=c, ls=ls, label=lab.replace(r"\textsc{Cert}", "CERT"))
-    top = max(budget.max(), curves["exact"].max()) * 3
-    lo = min(c.min() for c in curves.values())
-    ax.set_ylim(min(lo, -0.05 * top), top)
-    ax.set_ylabel("Cumulative excess loss")
-    end = curves["full"][-1] / max(budget[-1], 1e-12)
-    ax.annotate(f"Unconstrained ends at {end:.0f}x the allowance", xy=(days[-1], top), xycoords="data",
-                xytext=(0, -2), textcoords="offset points", ha="right", va="top", fontsize=7, color=INK2)
-    fig.legend(*ax.get_legend_handles_labels(), loc="lower center", bbox_to_anchor=(.55, .87), ncol=2,
-               frameon=False)
-    bx.plot(days, lams["exact"], color=AQUA, lw=.8)
-    bx.set_ylim(-.05, 1.05)
-    bx.set_ylabel(r"CERT $\lambda_k$")
-    bx.set_xlabel("Days since start of test period")
-    fig.align_ylabels((ax, bx))
-    fig.savefig(out, bbox_inches="tight")
-    plt.close(fig)
-    viol = {k: int(np.sum(v > budget * (1 + 1e-9) + 1e-12)) for k, v in curves.items()}
-    return viol
-
-
-def reserve_gap(csv, out):
-    d = pd.read_csv(csv)
-    d["domain"] = np.where(d.dataset == "river", "River", "Public")
-    g = d.groupby(["domain", "proposal"])[["sep", "vin", "w1", "exact"]].sum()
-    g = g.div(g["sep"], axis=0)
-    from analyze_eval import ORDER, PNAMES
-    fig, axes = plt.subplots(1, 2, figsize=(2 * COL, 2.4), sharey=True)
-    ypos = np.arange(len(ORDER))[::-1]
-    for ax, dom in zip(axes, ("Public", "River")):
-        x = g.loc[dom].reindex(ORDER)
-        ax.scatter(x.vin, ypos, marker="s", s=14, color=ORANGE, label="Per-forecast", zorder=3)
-        ax.scatter(x.w1, ypos, marker="^", s=16, color=BLUE, label="Transport (W1)", zorder=3)
-        ax.scatter(x.exact, ypos, marker="o", s=16, color=AQUA, label="Exact", zorder=4)
-        ax.axvline(1, color=INK2, lw=.6)
-        ax.set_title(dom, color=INK)
-        ax.set_xlabel("Reserve relative to separate reservation")
-        ax.set_xlim(np.floor((g[["vin", "w1", "exact"]].values.min() - .02) * 20) / 20, 1.01)
-    axes[0].set_yticks(ypos)
-    axes[0].set_yticklabels([PNAMES[p] for p in ORDER])
-    h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="lower center", bbox_to_anchor=(.55, .98), ncol=3, frameon=False)
-    fig.savefig(out, bbox_inches="tight")
-    plt.close(fig)
-    return g
-
-
-def stride_plot(csv, out):
-    d = pd.read_csv(csv)
-    if "group" in d:
-        d = d[d.group == "ETTh"]
-    fig, axes = plt.subplots(1, 2, figsize=(COL, 1.75), sharey=False, gridspec_kw=dict(wspace=.38))
-    for ax, (col, title) in zip(axes, (("t240", "First 10 days"), ("all", "Whole test period"))):
-        for (delay, c, mk) in ((0, BLUE, "o"), (24, ORANGE, "s")):
-            x = d[(d.delay == delay) & (d.alpha == .02)].sort_values("stride")
-            ax.plot(x.stride, x[col], color=c, marker=mk, ms=3.5, lw=1., label=f"delay {delay}")
-        ax.axhline(0, color=INK2, lw=.6)
-        ax.set_xscale("log", base=2)
-        ax.set_xticks([1, 2, 4, 8, 12, 24])
-        ax.set_xticklabels(["1", "2", "4", "8", "12", "24"])
-        ax.set_xlabel("Stride")
-        ax.set_title(title, color=INK)
-    axes[0].set_ylabel("Exact $-$ separate (pp)")
-    axes[0].legend(frameon=False, fontsize=6.5, handlelength=1.5)
-    fig.savefig(out, bbox_inches="tight")
-    plt.close(fig)
 
 
 def concept(out):
@@ -118,26 +37,123 @@ def concept(out):
     y = np.linspace(-2, 5, 701)
     e = np.abs(y[:, None] - a) - np.abs(y[:, None] - b)
     phi = e.sum(1)
-    sep = np.sum(np.abs(a - b))
-    fig, ax = plt.subplots(figsize=(COL, 1.9))
-    for j, (c, ls) in enumerate(((BLUE, "--"), (ORANGE, ":"), (ORANGE, ":"))):
-        if j == 2:
-            continue
-        lab = "vintage 1 ($b=3$, $a=0$)" if j == 0 else "vintage 2 $=$ vintage 3 ($b=0$, $a=1$)"
-        ax.plot(y, e[:, j], color=c, ls=ls, lw=1., label=lab)
-    ax.plot(y, phi, color=AQUA, lw=1.8, label=r"pooled excess $\Phi(y)$")
     anchors = np.unique(b)
-    ax.scatter(anchors, np.abs(anchors[:, None] - a).sum(1) - np.abs(anchors[:, None] - b).sum(1),
-               color=AQUA, s=22, zorder=5, edgecolor="white", linewidth=.8)
+    at = (np.abs(anchors[:, None] - a) - np.abs(anchors[:, None] - b)).sum(1)
+    fig, ax = plt.subplots(figsize=(COL, 1.85))
+    ax.axhline(np.sum(np.abs(a - b)), color=INK2, lw=.8, ls="-.")
     ax.axhline(phi.max(), color=INK, lw=.8)
-    ax.axhline(sep, color=INK2, lw=.8, ls="-.")
-    ax.text(.55, phi.max() + .15, "exact reserve $J=1$", ha="left", va="bottom", fontsize=7, color=INK)
-    ax.text(-1.9, sep - .15, "separate reserve $=5$", ha="left", va="top", fontsize=7, color=INK2)
-    ax.set_xlabel("outcome $y$")
-    ax.set_ylabel("excess loss")
-    ax.set_ylim(-5.5, 5.8)
-    fig.legend(*ax.get_legend_handles_labels(), loc="lower center", bbox_to_anchor=(.55, .9), ncol=2,
-               frameon=False, fontsize=6.5)
+    ax.plot(y, e[:, 0], color=BLUE, ls="--", lw=1., label="Vintage 1")
+    ax.plot(y, e[:, 1], color=ORANGE, ls=":", lw=1.3, label="Vintages 2 and 3")
+    ax.plot(y, phi, color=AQUA, lw=2., label=r"Pooled excess $\Phi$")
+    ax.scatter(anchors, at, s=26, color=AQUA, edgecolor="white", linewidth=.9, zorder=5)
+    ax.text(-1.95, 5.25, r"Separate reserve $3+1+1=5$", va="bottom", color=INK2, fontsize=7)
+    ax.text(-1.95, 1.25, r"Exact reserve $J=1$", va="bottom", color=INK, fontsize=7)
+    ax.set_xlim(-2, 5)
+    ax.set_ylim(-3.6, 6.6)
+    ax.set_yticks([-3, -1, 1, 3, 5])
+    ax.set_xlabel(r"Outcome $y$")
+    ax.set_ylabel("Excess loss")
+    ax.legend(loc="upper center", bbox_to_anchor=(.5, -.3), ncol=3, handlelength=2.2, columnspacing=1.2)
+    fig.savefig(out, bbox_inches="tight")
+    plt.close(fig)
+
+
+def trajectory(path, proposal, alpha, out):
+    z = np.load(path)
+    y, o, b, q = z["truth"], z["t"].astype(np.int64), z["frozen"], z[proposal]
+    s = E.realized_scale(b, y, o, self_score(b))
+    budget = alpha * np.cumsum(s)
+    gap, lam = {}, {}
+    for ctrl in ("full", "realized", "myopic", "exact"):
+        a, lam[ctrl], _ = fast.certify(b, q, y, o, s, alpha, ctrl)
+        gap[ctrl] = 100 * (np.cumsum(charges(a, b, y)) - budget) / budget[-1]
+    days = (o - o[0]) / 24.
+    fig, (ax, bx) = plt.subplots(2, 1, figsize=(COL, 2.6), sharex=True,
+                                 gridspec_kw=dict(height_ratios=(2.1, 1), hspace=.14))
+    hi = 1.12 * max(gap["realized"].max(), gap["myopic"].max())
+    lo = 1.25 * min(gap[k].min() for k in ("realized", "myopic", "exact"))
+    ax.axhspan(0, hi, color=SHADE, lw=0, zorder=0)
+    ax.axhline(0, color=INK, lw=.7)
+    ax.plot(days, gap["realized"], color=BLUE, ls="--", lw=1., label="Realized budget")
+    ax.plot(days, gap["myopic"], color=ORANGE, ls="-.", lw=1., label="Myopic budget")
+    ax.plot(days, gap["exact"], color=AQUA, lw=1.5, label="CERT")
+    ax.text(days[-1], hi * .93, "Budget violated", ha="right", va="top", fontsize=7, color=INK2)
+    ax.set_ylim(lo, hi)
+    ax.set_ylabel("Excess $-$ allowance (%)")
+    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.0), ncol=3, handlelength=2.2, columnspacing=1.2)
+    day = np.floor(days).astype(int)
+    cnt = np.bincount(day)
+    keep = cnt > 0
+    mean = np.bincount(day, lam["exact"])[keep] / cnt[keep]
+    x = np.arange(len(cnt))[keep]
+    bx.fill_between(x, 0, mean, step="mid", color=AQUA, alpha=.35, lw=0)
+    bx.step(x, mean, where="mid", color=AQUA, lw=.8)
+    bx.set_ylim(0, 1.02)
+    bx.set_yticks([0, .5, 1])
+    bx.set_ylabel(r"CERT $\lambda_k$")
+    bx.set_xlabel("Days since start of the test period")
+    bx.set_xlim(0, days[-1])
+    fig.align_ylabels((ax, bx))
+    fig.savefig(out, bbox_inches="tight")
+    plt.close(fig)
+    eps = 1e-9 * budget[-1]
+    return {k: dict(violated_issues=int(np.sum(v > eps)), issues=len(v), max_gap_pct=round(float(v.max()), 2),
+                    final_ratio=round(float(1 + v[-1] / 100), 2)) for k, v in gap.items()}
+
+
+def reserve_gap(csv, out):
+    d = pd.read_csv(csv)
+    d["domain"] = np.where(d.dataset == "river", "River", "Public")
+    g = d.groupby(["domain", "proposal"])[["sep", "vin", "w1", "exact"]].sum()
+    g = g.div(g["sep"], axis=0)
+    from analyze_eval import ORDER, PNAMES
+    fig, axes = plt.subplots(1, 2, figsize=(COL, 2.75), sharey=True, gridspec_kw=dict(wspace=.1))
+    ypos = np.arange(len(ORDER))[::-1]
+    lo = np.floor((g[["vin", "w1", "exact"]].values.min() - .01) * 20) / 20
+    for ax, dom, title in zip(axes, ("Public", "River"), ("(a) Public benchmarks", "(b) River gauges")):
+        x = g.loc[dom].reindex(ORDER)
+        ax.hlines(ypos, x.exact, 1, color=GRID, lw=2.2, zorder=1)
+        ax.scatter(x.vin, ypos, marker="s", s=11, color=ORANGE, label="Per-forecast", zorder=3)
+        ax.scatter(x.w1, ypos, marker="^", s=14, color=BLUE, label="Transport (W1)", zorder=3)
+        ax.scatter(x.exact, ypos, marker="o", s=14, color=AQUA, label="Exact", zorder=4)
+        ax.axvline(1, color=INK2, lw=.6)
+        ax.set_title(title, color=INK)
+        ax.set_xlim(lo, 1.015)
+        ax.set_xticks(np.arange(lo, 1.0001, .05)[::-1][::2][::-1] if lo < .8 else np.arange(lo, 1.0001, .05))
+        ax.grid(axis="y", visible=False)
+        ax.tick_params(axis="y", length=0)
+    axes[0].set_yticks(ypos)
+    axes[0].set_yticklabels([PNAMES[p] for p in ORDER])
+    axes[0].set_ylim(-.7, len(ORDER) - .3)
+    fig.supxlabel("Reserve relative to separate reservation", fontsize=8, y=.0)
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", bbox_to_anchor=(.58, .965), ncol=3, handletextpad=.3, columnspacing=1.)
+    fig.savefig(out, bbox_inches="tight")
+    plt.close(fig)
+    return g
+
+
+def stride_plot(csv, out):
+    d = pd.read_csv(csv)
+    d = d[(d.group == "ETTh") & np.isclose(d.alpha, .02)]
+    fig, axes = plt.subplots(1, 2, figsize=(COL, 1.65), gridspec_kw=dict(wspace=.42))
+    panels = (("myopic", "(a) Myopic violations (%)"), ("t240", "(b) Extra multiplier of CERT (pp)"))
+    for ax, (col, title) in zip(axes, panels):
+        for delay, c, mk, ls in ((0, BLUE, "o", "-"), (24, ORANGE, "s", "--")):
+            x = d[d.delay == delay].sort_values("stride")
+            ax.plot(x.stride, x[col], color=c, marker=mk, ms=3.2, lw=1., ls=ls,
+                    label="No delay" if delay == 0 else "Delay 24")
+        ax.axhline(0, color=INK2, lw=.6)
+        ax.set_xscale("log", base=2)
+        ax.set_xticks([1, 2, 4, 8, 12, 24])
+        ax.set_xticklabels(["1", "2", "4", "8", "12", "24"])
+        ax.minorticks_off()
+        ax.set_xlabel("Issue stride")
+        ax.set_title(title, color=INK, fontsize=7.5)
+    axes[0].set_ylim(-3, 62)
+    axes[1].set_ylim(-.3, 7)
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", bbox_to_anchor=(.5, .98), ncol=2, handlelength=2.2)
     fig.savefig(out, bbox_inches="tight")
     plt.close(fig)
 
@@ -154,7 +170,7 @@ def main():
     if gap.exists():
         print(reserve_gap(gap, FIG / "reserve_gap.pdf").round(3).to_string())
     st = RESULTS / "certified_analysis_s4" / "stride.csv"
-    if st.exists() and pd.read_csv(st).get("t240", pd.Series(dtype=float)).notna().any():
+    if st.exists():
         stride_plot(st, FIG / "stride.pdf")
     if args.site:
         path = RESULTS / "certified_proposals_s4" / args.site

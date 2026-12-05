@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from paths import PAPER
+from texnum import num
 from robustness import A, ADAPT, load_cache
 
 B, SEED = 2000, 0
@@ -84,8 +85,7 @@ LATEX_ROWS = (
 
 
 def _num(x, nd):
-    s = f"{x:.{nd}f}"
-    return f"{0:.{nd}f}" if float(s) == 0 else s
+    return num(x, nd)
 
 
 def write_latex(r, path):

@@ -63,3 +63,7 @@ Results are written to `results/`, and the tables, macros and figures of the pap
 ```
 python -m pytest tests
 ```
+
+## License
+
+The code is released under the MIT License (see `LICENSE`). The river discharge records are public-domain data of the U.S. Geological Survey. The public benchmarks and the foundation models are subject to the terms of their original providers.

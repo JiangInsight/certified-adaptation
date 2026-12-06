@@ -126,6 +126,7 @@ def write_macros(r, alpha, path):
         m(f"numRob{k}ViolUnc", f"{g('full', 'viol'):.0f}")
         m(f"numRob{k}ViolOgd", f"{g('ogd', 'viol'):.0f}")
         m(f"numRob{k}ViolMyo", f"{g('myopic', 'viol'):.0f}")
+        m(f"numRob{k}ViolReal", f"{g('realized', 'viol'):.0f}")
         m(f"numRob{k}ViolLo", f"{min(g(c, 'viol') for c in uncert):.0f}")
         m(f"numRob{k}ViolHi", f"{max(g(c, 'viol') for c in uncert):.0f}")
         m(f"numRob{k}Ogd", f"{g('ogd', 'mean'):.1f}")

@@ -40,6 +40,7 @@ python analyze_eval.py --stride-study
 python analyze_eval.py
 python robustness.py
 python sweep_summary.py
+python motivation.py
 python bootstrap.py
 python supp_tables.py
 python figures.py

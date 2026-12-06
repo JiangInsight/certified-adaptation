@@ -20,6 +20,7 @@ for s in 24 12 8 2 1; do
 done
 python finetune.py
 python merge_finetune.py
+python elf.py
 
 python certify_eval.py
 python certify_eval.py --scale self
@@ -30,6 +31,7 @@ for s in 24 12 8 2 1; do
   python certify_eval.py --lite --stride "$s"
 done
 python certify_eval.py --lite --stride 4 --names ETTh1 ETTh2 ETTm1 Weather river
+python score_variants.py
 python violation_profile.py
 python reserve_gap.py
 python timing.py
@@ -37,6 +39,7 @@ python timing.py
 python analyze_eval.py --stride-study
 python analyze_eval.py
 python robustness.py
+python sweep_summary.py
 python bootstrap.py
 python supp_tables.py
 python figures.py

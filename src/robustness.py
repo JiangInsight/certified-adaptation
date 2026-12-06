@@ -24,22 +24,29 @@ STUDIES = {
     "moirai_switch": ("certified_eval_moirai_s4_realized_cache", ("upgrade",)),
     "ft_full_self": ("certified_eval_s4_cache", ("ft_full",)),
     "ft_lora_self": ("certified_eval_s4_cache", ("ft_lora",)),
+    "interval": ("certified_eval_s4_realized_interval_cache", ADAPT),
+    "crps": ("certified_eval_s4_realized_crps_cache", ADAPT),
+    "elf": ("certified_eval_s4_realized_elf_cache", ("elf",)),
 }
 BLOCKS = (
     (r"Thirteen adaptation proposals", (
         (r"Chronos-2 reference, $H=24$ (main)", "main"),
         (r"\quad self-assessed budget scale", "self_scale"),
+        (r"\quad interval score, 80\%", "interval"),
+        (r"\quad ensemble CRPS", "crps"),
         (r"Chronos-2 reference, $H=96$", "h96"),
         (r"Chronos-Bolt reference", "bolt"),
         (r"Moirai-2 reference", "moirai"))),
-    (r"Fine-tuning and model replacement", (
+    (r"External adaptation, fine-tuning and model replacement", (
+        (r"ELF online adaptation~\cite{lee2025lightweight}", "elf"),
         (r"Fine-tuned Chronos-2 (full)", "ft_full"),
         (r"Fine-tuned Chronos-2 (LoRA)", "ft_lora"),
         (r"Upgrade Chronos-Bolt $\to$ Chronos-2", "bolt_upgrade"),
         (r"Switch Moirai-2 $\to$ Chronos-2", "moirai_switch"))),
 )
 MACRO = {"main": "Main", "self_scale": "Self", "h96": "Long", "bolt": "Bolt", "moirai": "Moirai",
-         "ft_full": "FtFull", "ft_lora": "FtLora", "bolt_upgrade": "Upgrade", "moirai_switch": "Switch"}
+         "ft_full": "FtFull", "ft_lora": "FtLora", "bolt_upgrade": "Upgrade", "moirai_switch": "Switch",
+         "interval": "Interval", "crps": "Crps", "elf": "Elf"}
 
 
 def load_cache(folder):
@@ -138,6 +145,13 @@ def write_macros(r, alpha, path):
     cw = [-r.loc[(s, "exact"), "worst"] for s in MACRO if s != "self_scale" and (s, "exact") in r.index]
     m("numRobCertWorstLo", f"{min(cw):.1f}")
     m("numRobCertWorstHi", f"{max(cw):.1f}")
+    e = load_cache(STUDIES["elf"][0])
+    if e is not None and ("elf", "abprod") in r.index:
+        f = e[(e.controller == "full") & np.isclose(e.alpha, alpha)]
+        m("numRobElfAbprod", f"{r.loc[('elf', 'abprod'), 'mean']:.1f}")
+        m("numRobElfEttmOne", f"{f[f.dataset == 'ETTm1'].gain.mean():.1f}")
+        m("numRobElfSolarHarm", f"{int((f[f.dataset == 'Solar-Energy'].gain < 0).sum())}")
+        m("numRobElfRiverHarm", f"{int((f[f.dataset == 'river'].gain < 0).sum())}")
     Path(path).write_text("\n".join(out) + "\n")
     print("wrote", path, len(out) - 1, "macros")
 

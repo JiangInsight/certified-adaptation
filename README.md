@@ -10,9 +10,9 @@ Code and data for the paper "Certified Adaptation of Time-Series Foundation Mode
 | `src/fast.py` | Numba implementation used in the experiments |
 | `src/data.py`, `src/download_usgs.py` | Public benchmarks, pair selection, river discharge records |
 | `src/build_panels.py`, `src/build_reference.py` | Forecast issues and reference forecasts (Chronos-2, Chronos-Bolt, Moirai-2) |
-| `src/proposals.py`, `src/finetune.py`, `src/merge_finetune.py` | Adaptation proposals and fine-tuned Chronos-2 |
-| `src/certify_eval.py`, `src/violation_profile.py`, `src/reserve_gap.py`, `src/timing.py` | Controllers and evaluation |
-| `src/analyze_eval.py`, `src/robustness.py`, `src/bootstrap.py`, `src/supp_tables.py`, `src/figures.py` | Tables, numbers and figures of the paper |
+| `src/proposals.py`, `src/finetune.py`, `src/merge_finetune.py`, `src/elf.py` | Adaptation proposals, fine-tuned Chronos-2 and ELF online adaptation |
+| `src/certify_eval.py`, `src/score_variants.py`, `src/violation_profile.py`, `src/reserve_gap.py`, `src/timing.py` | Controllers and evaluation, including the interval score, the ensemble CRPS and the tolerance sweep |
+| `src/analyze_eval.py`, `src/robustness.py`, `src/sweep_summary.py`, `src/bootstrap.py`, `src/supp_tables.py`, `src/figures.py` | Tables, numbers and figures of the paper |
 | `tests/` | Unit tests |
 | `data/` | Pair selection, river gauge pairs and the river discharge snapshot |
 

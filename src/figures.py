@@ -8,7 +8,7 @@ import pandas as pd
 
 from paths import PAPER, RESULTS
 import fast
-from certificate import charges
+from certificate import charges, pinball
 import certify_eval as E
 from certify_eval import self_score
 
@@ -58,29 +58,37 @@ def concept(out):
     plt.close(fig)
 
 
-def trajectory(path, proposal, alpha, out):
+def trajectory(path, proposal, alpha, out, xmax=None):
     z = np.load(path)
     y, o, b, q = z["truth"], z["t"].astype(np.int64), z["frozen"], z[proposal]
     s = E.realized_scale(b, y, o, self_score(b))
     budget = alpha * np.cumsum(s)
-    gap, lam = {}, {}
+    m = np.isfinite(y)
+    lref = np.where(m, pinball(b, np.where(m, y, 0.)), 0.).sum() / y.shape[1]
+    gap, lam, gain = {}, {}, {}
     for ctrl in ("full", "realized", "myopic", "exact"):
         a, lam[ctrl], _ = fast.certify(b, q, y, o, s, alpha, ctrl)
-        gap[ctrl] = 100 * (np.cumsum(charges(a, b, y)) - budget) / budget[-1]
+        cum = np.cumsum(charges(a, b, y))
+        gap[ctrl] = 100 * (cum - budget) / budget[-1]
+        gain[ctrl] = -100 * cum[-1] / lref
     days = (o - o[0]) / 24.
-    fig, (ax, bx) = plt.subplots(2, 1, figsize=(COL, 2.6), sharex=True,
-                                 gridspec_kw=dict(height_ratios=(2.1, 1), hspace=.14))
-    hi = 1.12 * max(gap["realized"].max(), gap["myopic"].max())
-    lo = 1.25 * min(gap[k].min() for k in ("realized", "myopic", "exact"))
+    xmax = days[-1] if xmax is None else xmax
+    win = days <= xmax
+    fig, (ax, bx) = plt.subplots(2, 1, figsize=(COL, 2.75), sharex=True,
+                                 gridspec_kw=dict(height_ratios=(2.2, 1), hspace=.12))
+    hi = 1.15 * max(gap[k][win].max() for k in gap)
+    lo = 1.08 * min(gap[k][win].min() for k in gap)
     ax.axhspan(0, hi, color=SHADE, lw=0, zorder=0)
     ax.axhline(0, color=INK, lw=.7)
-    ax.plot(days, gap["realized"], color=BLUE, ls="--", lw=1., label="Realized budget")
-    ax.plot(days, gap["myopic"], color=ORANGE, ls="-.", lw=1., label="Myopic budget")
-    ax.plot(days, gap["exact"], color=AQUA, lw=1.5, label="CERT")
-    ax.text(days[-1], hi * .93, "Budget violated", ha="right", va="top", fontsize=7, color=INK2)
+    ax.plot(days, gap["full"], color=INK2, lw=.8, label="Unconstrained")
+    ax.plot(days, gap["realized"], color=BLUE, ls="--", lw=1., label="Realized")
+    ax.plot(days, gap["myopic"], color=ORANGE, ls="-.", lw=1., label="Myopic")
+    ax.plot(days, gap["exact"], color=AQUA, lw=1.6, label="CERT")
+    ax.text(.985 * xmax, hi * .94, "Budget violated", ha="right", va="top", fontsize=7, color=INK2)
+    ax.text(.015 * xmax, lo * .94, "Within budget", ha="left", va="bottom", fontsize=7, color=INK2)
     ax.set_ylim(lo, hi)
     ax.set_ylabel("Excess $-$ allowance (%)")
-    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.0), ncol=3, handlelength=2.2, columnspacing=1.2)
+    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.0), ncol=4, handlelength=1.9, columnspacing=.9)
     day = np.floor(days).astype(int)
     cnt = np.bincount(day)
     keep = cnt > 0
@@ -88,17 +96,33 @@ def trajectory(path, proposal, alpha, out):
     x = np.arange(len(cnt))[keep]
     bx.fill_between(x, 0, mean, step="mid", color=AQUA, alpha=.35, lw=0)
     bx.step(x, mean, where="mid", color=AQUA, lw=.8)
-    bx.set_ylim(0, 1.02)
+    bx.set_ylim(0, 1.05)
     bx.set_yticks([0, .5, 1])
     bx.set_ylabel(r"CERT $\lambda_k$")
-    bx.set_xlabel("Days since start of the test period")
-    bx.set_xlim(0, days[-1])
+    bx.set_xlabel("Days since the start of the test period")
+    bx.set_xlim(0, xmax)
     fig.align_ylabels((ax, bx))
     fig.savefig(out, bbox_inches="tight")
     plt.close(fig)
     eps = 1e-9 * budget[-1]
-    return {k: dict(violated_issues=int(np.sum(v > eps)), issues=len(v), max_gap_pct=round(float(v.max()), 2),
-                    final_ratio=round(float(1 + v[-1] / 100), 2)) for k, v in gap.items()}
+    stats = {k: dict(violated_issues=int(np.sum(v > eps)), issues=len(v), max_gap_pct=round(float(v.max()), 2),
+                     last_violation_day=round(float(days[v > eps].max()), 1) if np.any(v > eps) else None,
+                     mean_lambda=round(float(lam[k].mean()), 3), gain_pct=round(float(gain[k]), 2))
+             for k, v in gap.items()}
+    dep = np.abs(q - b).mean((1, 2))
+    peak = int(np.argmax(np.where(win, dep, -np.inf)))
+    stats["peak"] = dict(day=round(float(days[peak]), 2), departure_ratio=round(float(dep[peak] / np.median(dep)), 0),
+                         cert_lambda=round(float(lam["exact"][peak]), 2))
+    for k in ("realized", "myopic", "exact"):
+        after = np.arange(len(days)) > peak
+        stop = np.where(after & (lam[k] == 0))[0]
+        if len(stop):
+            back = np.where((np.arange(len(days)) > stop[0]) & (lam[k] > .5))[0]
+            stats[k]["stopped_day"] = round(float(days[stop[0]]), 2)
+            stats[k]["resumed_day"] = round(float(days[back[0]]), 2) if len(back) else None
+        full = np.where(after & (lam[k] >= 1))[0]
+        stats[k]["full_again_day"] = round(float(days[full[0]]), 2) if len(full) else None
+    return stats
 
 
 def reserve_gap(csv, out):
@@ -160,8 +184,9 @@ def stride_plot(csv, out):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--site", default="river/new29_07301110.npz")
-    ap.add_argument("--proposal", default="joint_raw")
+    ap.add_argument("--site", default="river/new29_01183500.npz")
+    ap.add_argument("--proposal", default="ft_full")
+    ap.add_argument("--days", type=float, default=150.)
     ap.add_argument("--alpha", type=float, default=.02)
     args = ap.parse_args()
     FIG.mkdir(parents=True, exist_ok=True)
@@ -174,7 +199,7 @@ def main():
         stride_plot(st, FIG / "stride.pdf")
     if args.site:
         path = RESULTS / "certified_proposals_s4" / args.site
-        print(trajectory(path, args.proposal, args.alpha, FIG / "trajectory.pdf"))
+        print(trajectory(path, args.proposal, args.alpha, FIG / "trajectory.pdf", args.days))
 
 
 if __name__ == "__main__":

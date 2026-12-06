@@ -97,7 +97,7 @@ def concept(out):
     bx.set_title("(c) Reserves", loc="left")
     h, l = ax.get_legend_handles_labels()
     fig.legend(h, l, loc="upper center", bbox_to_anchor=(.5, .0), ncol=3, handlelength=2.2, columnspacing=1.2)
-    fig.savefig(out, bbox_inches="tight")
+    fig.savefig(out, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
 
@@ -181,7 +181,7 @@ def trajectory(path, proposal, alpha, out, window=(55., 145.)):
     cb.ax.tick_params(labelsize=6, length=0, pad=1.5)
     bx.set_title(r"Daily mean multiplier $\lambda_k$", loc="left", fontsize=7, pad=2)
     fig.align_ylabels((cx, ax, bx))
-    fig.savefig(out, bbox_inches="tight")
+    fig.savefig(out, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
     eps = 1e-9 * budget[-1]
@@ -218,7 +218,7 @@ def reserve_gap(csv, out):
     g = d.groupby(["domain", "proposal"])[["sep", "vin", "w1", "exact"]].sum()
     g = g.div(g["sep"], axis=0)
     from analyze_eval import ORDER, PNAMES
-    fig, axes = plt.subplots(1, 2, figsize=(COL, 2.75), sharey=True, gridspec_kw=dict(wspace=.1))
+    fig, axes = plt.subplots(1, 2, figsize=(COL, 2.5), sharey=True, gridspec_kw=dict(wspace=.1))
     ypos = np.arange(len(ORDER))[::-1]
     lo = np.floor((g[["vin", "w1", "exact"]].values.min() - .01) * 20) / 20
     for ax, dom, title in zip(axes, ("Public", "River"), ("(a) Public benchmarks", "(b) River gauges")):
@@ -239,7 +239,7 @@ def reserve_gap(csv, out):
     fig.supxlabel("Reserve relative to separate reservation", fontsize=8, y=.0)
     h, lab = axes[0].get_legend_handles_labels()
     fig.legend(h, lab, loc="lower center", bbox_to_anchor=(.58, .965), ncol=3, handletextpad=.3, columnspacing=1.)
-    fig.savefig(out, bbox_inches="tight")
+    fig.savefig(out, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
     return g
 
@@ -265,7 +265,7 @@ def stride_plot(csv, out):
     axes[1].set_ylim(-.3, 7)
     h, lab = axes[0].get_legend_handles_labels()
     fig.legend(h, lab, loc="lower center", bbox_to_anchor=(.5, .98), ncol=2, handlelength=2.2)
-    fig.savefig(out, bbox_inches="tight")
+    fig.savefig(out, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
 

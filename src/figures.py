@@ -98,7 +98,7 @@ def trajectory(path, proposal, alpha, out, xmax=None):
     bx.step(x, mean, where="mid", color=AQUA, lw=.8)
     bx.set_ylim(0, 1.05)
     bx.set_yticks([0, .5, 1])
-    bx.set_ylabel(r"CERT $\lambda_k$")
+    bx.set_ylabel(r"Daily mean $\lambda_k$")
     bx.set_xlabel("Days since the start of the test period")
     bx.set_xlim(0, xmax)
     fig.align_ylabels((ax, bx))
@@ -122,6 +122,12 @@ def trajectory(path, proposal, alpha, out, xmax=None):
             stats[k]["resumed_day"] = round(float(days[back[0]]), 2) if len(back) else None
         full = np.where(after & (lam[k] >= 1))[0]
         stats[k]["full_again_day"] = round(float(days[full[0]]), 2) if len(full) else None
+    post = (np.arange(len(days)) >= peak) & win
+    stats["exact"]["multipliers_from_peak"] = [round(float(v), 2) for v in lam["exact"][peak:peak + 4]]
+    stats["exact"]["cut_days"] = [int(d) for d in x[(x >= days[peak] - 1) & (x <= xmax) & (mean < .9)]]
+    j = int(np.argmax(np.where(post, gap["exact"], -np.inf)))
+    stats["exact"]["closest_after_peak"] = dict(day=round(float(days[j]), 2), gap_pct=round(float(gap["exact"][j]), 2))
+    stats["full"]["max_day"] = round(float(days[int(np.argmax(gap["full"]))]), 2)
     return stats
 
 

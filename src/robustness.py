@@ -80,12 +80,12 @@ def fmt(x):
 
 def write_table(r, alpha, path):
     r = r[np.isclose(r.alpha, alpha) & (r.domain == "all")].set_index(["study", "controller"])
-    lines = [r"\begin{tabular}{l r rrr rrrr r}", r"\toprule",
-             r" & & \multicolumn{3}{c}{Violated pairs (\%)} & \multicolumn{4}{c}{Mean gain (\%)} & Worst (\%)\\",
-             r"\cmidrule(lr){3-5}\cmidrule(lr){6-9}\cmidrule(lr){10-10}",
-             r"Setting & Pairs & Unc. & OGD & Myopic & Unc. & OGD & \textsc{Cert} & \textsc{Cert}$\circ$OGD & \textsc{Cert}\\"]
+    lines = [r"\begin{tabular}{l r rrr rrrr rrr}", r"\toprule",
+             r" & & \multicolumn{3}{c}{Violated pairs (\%)} & \multicolumn{4}{c}{Mean gain (\%)} & \multicolumn{3}{c}{Worst gain (\%)}\\",
+             r"\cmidrule(lr){3-5}\cmidrule(lr){6-9}\cmidrule(lr){10-12}",
+             r"Setting & Pairs & Unc. & OGD & Myopic & Unc. & OGD & \textsc{Cert} & \textsc{Cert}$\circ$OGD & Unc. & OGD & \textsc{Cert}\\"]
     for title, rows in BLOCKS:
-        lines += [r"\midrule", r"\multicolumn{10}{l}{\emph{" + title + r"}}\\"]
+        lines += [r"\midrule", r"\multicolumn{12}{l}{\emph{" + title + r"}}\\"]
         for label, study in rows:
             if (study, "exact") not in r.index:
                 continue
@@ -95,7 +95,7 @@ def write_table(r, alpha, path):
             lines.append(" & ".join([label, f"{int(g('full', 'pairs'))}", f"{g('full', 'viol'):.0f}",
                                      f"{g('ogd', 'viol'):.0f}", f"{g('myopic', 'viol'):.0f}", fmt(g('full', 'mean')),
                                      fmt(g('ogd', 'mean')), fmt(g('exact', 'mean')), fmt(g('exact_ogd', 'mean')),
-                                     fmt(g('exact', 'worst'))]) + r"\\")
+                                     fmt(g('full', 'worst')), fmt(g('ogd', 'worst')), fmt(g('exact', 'worst'))]) + r"\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     Path(path).write_text("\n".join(lines) + "\n")
     print("wrote", path)
@@ -131,6 +131,13 @@ def write_macros(r, alpha, path):
         m(f"numRob{k}Series", f"{int(g('full', 'series'))}")
     vmax = max(r.loc[(s, c), "viol"] for s in MACRO for c in uncert if (s, c) in r.index)
     m("numRobViolMax", f"{vmax:.0f}")
+    shown = [r.loc[(s, c), "viol"] for s in MACRO for c in ("full", "ogd", "myopic") if (s, c) in r.index]
+    m("numRobTabViolLo", f"{min(shown):.0f}")
+    m("numRobTabViolHi", f"{max(shown):.0f}")
+    m("numRobUncWorstMax", f"{max(-r.loc[(s, 'full'), 'worst'] for s in MACRO if (s, 'full') in r.index):.0f}")
+    cw = [-r.loc[(s, "exact"), "worst"] for s in MACRO if s != "self_scale" and (s, "exact") in r.index]
+    m("numRobCertWorstLo", f"{min(cw):.1f}")
+    m("numRobCertWorstHi", f"{max(cw):.1f}")
     Path(path).write_text("\n".join(out) + "\n")
     print("wrote", path, len(out) - 1, "macros")
 

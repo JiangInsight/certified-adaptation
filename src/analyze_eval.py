@@ -58,6 +58,7 @@ def main_table(d, alpha):
             r[dom + "_median"] = y.gain.median()
             r[dom + "_p05"] = y.gain.quantile(.05)
             r[dom + "_breach"] = 100 * y.breached.mean()
+            r[dom + "_worst"] = y.gain.min()
             r[dom + "_over"] = y.overshoot.max()
             r[dom + "_volume"] = y.volume.mean()
         rows.append(r)
@@ -68,14 +69,14 @@ def write_main(t, alpha, path):
     lines = [r"\begin{tabular}{l rrrr rrrr}", r"\toprule",
              r" & \multicolumn{4}{c}{Public} & \multicolumn{4}{c}{River}\\",
              r"\cmidrule(lr){2-5}\cmidrule(lr){6-9}",
-             r"Controller & Mean & Median & 5\% & Viol.\,\% & Mean & Median & 5\% & Viol.\,\%\\", r"\midrule"]
+             r"Controller & Mean & Median & 5\% & Worst & Mean & Median & 5\% & Worst\\", r"\midrule"]
     for k, r in t.iterrows():
         if r.controller == "separate":
             lines.append(r"\midrule")
         cells = [NAMES[r.controller]]
         for dom in ("public", "river"):
             cells += [fmt(r.get(dom + "_mean", np.nan)), fmt(r.get(dom + "_median", np.nan)),
-                      fmt(r.get(dom + "_p05", np.nan)), fmt(r.get(dom + "_breach", np.nan))]
+                      fmt(r.get(dom + "_p05", np.nan)), fmt(r.get(dom + "_worst", np.nan))]
         lines.append(" & ".join(cells) + r"\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     path.write_text("\n".join(lines) + "\n")
@@ -426,6 +427,10 @@ def write_numbers(d, alpha, extra=()):
     for dom, k in (("public", "Pub"), ("river", "Riv")):
         lines.append(_m(f"numGoodRetainHi{k}", f"{100 * gh[(dom, 'exact')] / gh[(dom, 'full')]:.0f}"))
     allg = x.groupby("controller").gain.mean()
+    med = x.groupby(["proposal", "domain", "controller"]).gain.median()
+    for p, pk in (("joint_raw", "Joint"), ("local_raw", "Local")):
+        for c, ck in (("full", "Unc"), ("exact_ogd", "CertOgd")):
+            lines.append(_m(f"numRaw{pk}{ck}Riv", fmt(med[(p, "river", c)])))
     lines.append(_m("numAbsRetain", f"{100 * allg['exact_ogd'] / allg['ogd']:.0f}"))
     gap = gap_table(d).set_index(["clock", "delay", "alpha"])
     for (clock, delay, a), k in ((("label", 0, alpha), "Zero"), (("label", 24, alpha), "Delay"),
@@ -440,6 +445,8 @@ def write_numbers(d, alpha, extra=()):
         r["domain"] = np.where(r.dataset == "river", "river", "public")
         q = r.groupby(["domain", "proposal"])[["sep", "vin", "w1", "exact"]].sum()
         ratio = q.exact / q.sep
+        share = (q.sep - q.w1) / (q.sep - q.exact)
+        lines += [_m("numWoneLo", f"{100 * share.min():.0f}"), _m("numWoneHi", f"{100 * share.max():.0f}")]
         lines += [_m("numGapLo", f"{100 * (1 - ratio.max()):.0f}"), _m("numGapHi", f"{100 * (1 - ratio.min()):.0f}"),
                   _m("numEqLo", f"{100 * r.groupby(['domain', 'proposal']).equal_share.mean().min():.0f}"),
                   _m("numEqHi", f"{100 * r.groupby(['domain', 'proposal']).equal_share.mean().max():.0f}")]

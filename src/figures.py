@@ -101,7 +101,7 @@ def concept(out):
     plt.close(fig)
 
 
-def trajectory(path, proposal, alpha, out, xmax=None):
+def trajectory(path, proposal, alpha, out, window=(55., 145.)):
     z = np.load(path)
     y, o, b, q = z["truth"], z["t"].astype(np.int64), z["frozen"], z[proposal]
     s = E.realized_scale(b, y, o, self_score(b))
@@ -115,38 +115,75 @@ def trajectory(path, proposal, alpha, out, xmax=None):
         gap[ctrl] = 100 * (cum - budget) / budget[-1]
         gain[ctrl] = -100 * cum[-1] / lref
     days = (o - o[0]) / 24.
-    xmax = days[-1] if xmax is None else xmax
-    win = days <= xmax
-    fig, (ax, bx) = plt.subplots(2, 1, figsize=(COL, 2.75), sharex=True,
-                                 gridspec_kw=dict(height_ratios=(2.2, 1), hspace=.12))
-    hi = 1.15 * max(gap[k][win].max() for k in gap)
-    lo = 1.08 * min(gap[k][win].min() for k in gap)
-    ax.axhspan(0, hi, color=SHADE, lw=0, zorder=0)
-    ax.axhline(0, color=INK, lw=.7)
-    ax.plot(days, gap["full"], color=INK2, lw=.8, label="Unconstrained")
-    ax.plot(days, gap["realized"], color=BLUE, ls="--", lw=1., label="Realized")
-    ax.plot(days, gap["myopic"], color=ORANGE, ls="-.", lw=1., label="Myopic")
-    ax.plot(days, gap["exact"], color=AQUA, lw=1.6, label="CERT")
-    ax.text(.985 * xmax, hi * .94, "Budget violated", ha="right", va="top", fontsize=7, color=INK2)
-    ax.text(.015 * xmax, lo * .94, "Within budget", ha="left", va="bottom", fontsize=7, color=INK2)
-    ax.set_ylim(lo, hi)
-    ax.set_ylabel("Excess $-$ allowance (%)")
-    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.0), ncol=4, handlelength=1.9, columnspacing=.9)
+    x0, x1 = window
+    win = (days >= x0) & (days <= x1)
     day = np.floor(days).astype(int)
     cnt = np.bincount(day)
     keep = cnt > 0
-    mean = np.bincount(day, lam["exact"])[keep] / cnt[keep]
     x = np.arange(len(cnt))[keep]
-    bx.fill_between(x, 0, mean, step="mid", color=AQUA, alpha=.35, lw=0)
-    bx.step(x, mean, where="mid", color=AQUA, lw=.8)
-    bx.set_ylim(0, 1.05)
-    bx.set_yticks([0, .5, 1])
-    bx.set_ylabel(r"Daily mean $\lambda_k$")
+    daily = {k: np.bincount(day, lam[k])[keep] / cnt[keep] for k in lam}
+    mean = daily["exact"]
+
+    style = {"full": dict(color=INK2, lw=.8, label="Unconstrained"),
+             "realized": dict(color=BLUE, ls="--", lw=1., label="Realized"),
+             "myopic": dict(color=ORANGE, ls="-.", lw=1., label="Myopic"),
+             "exact": dict(color=AQUA, lw=1.7, label="CERT")}
+    fig, (cx, ax, bx) = plt.subplots(3, 1, figsize=(.88 * COL, 3.3), sharex=True,
+                                     gridspec_kw=dict(height_ratios=(.75, 2.2, .8), hspace=.24))
+    flow = y[:, 0] / np.nanmedian(y[:, 0])
+    cx.fill_between(days, 0, np.where(np.isfinite(flow), flow, 0.), color=GRID, lw=0)
+    cx.plot(days, flow, color=INK2, lw=.7)
+    cx.set_ylim(0, 1.15 * np.nanmax(flow[win]))
+    cx.set_ylabel("Flow /\nmedian", linespacing=1.)
+    cx.grid(axis="x", visible=False)
+
+    hi = 1.3 * max(gap[k][win].max() for k in gap)
+    lo = 1.08 * min(gap[k][win].min() for k in gap)
+    ax.axhspan(0, hi, color=SHADE, lw=0, zorder=0)
+    ax.axhline(0, color=INK, lw=.7, zorder=1)
+    for k in ("full", "realized", "myopic", "exact"):
+        ax.plot(days, gap[k], zorder=3 if k == "exact" else 2, **style[k])
+    ax.text(x1 - .01 * (x1 - x0), hi * .93, "Budget violated", ha="right", va="top", fontsize=6.5, color=INK2)
+    for k, dy in (("full", 0.), ("realized", 0.), ("myopic", -5.)):
+        i = int(np.argmax(np.where(win, gap[k], -np.inf)))
+        ax.annotate(f"+{gap[k][i]:.0f}%", xy=(days[i], gap[k][i]), xytext=(73., gap[k][i] + dy),
+                    fontsize=6.5, color=INK, va="center", ha="right",
+                    arrowprops=dict(arrowstyle="-", color=INK2, lw=.4, shrinkA=1, shrinkB=1.5))
+    dep = np.abs(q - b).mean((1, 2))
+    peak = int(np.argmax(np.where(win, dep, -np.inf)))
+    post = (np.arange(len(days)) >= peak) & win
+    j = int(np.argmax(np.where(post, gap["exact"], -np.inf)))
+    ax.annotate(f"$-${-gap['exact'][j]:.0f}%", xy=(days[j], gap["exact"][j]), xytext=(days[j] + 1.5, gap["exact"][j] - 27.),
+                fontsize=6.5, color=INK, va="center", ha="center",
+                arrowprops=dict(arrowstyle="-", color=INK2, lw=.4, shrinkA=1, shrinkB=1.5))
+    ax.set_ylim(lo, hi)
+    ax.set_ylabel("Excess $-$ allowance\n(% of final allowance)", linespacing=1.1)
+    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.0 + .75 / 2.2 + .12), ncol=4, handlelength=1.9, columnspacing=.9)
+
+    rows = ("exact", "myopic", "realized")
+    edges = np.append(x, x[-1] + 1).astype(float)
+    grid = np.vstack([daily[k] for k in rows])
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("lam", ["#f6f6f6", "#7fd9c4", AQUA, "#006b55"])
+    im = bx.imshow(grid, cmap=cmap, vmin=0, vmax=1, aspect="auto", origin="lower", interpolation="nearest",
+                   extent=(edges[0], edges[-1], 0, len(rows)))
+    for r in range(1, len(rows)):
+        bx.axhline(r, color="white", lw=1.2)
+    bx.set_yticks(np.arange(len(rows)) + .5)
+    bx.set_yticklabels(["CERT", "Myopic", "Realized"])
+    bx.tick_params(axis="y", length=0)
+    bx.set_ylim(0, len(rows))
+    bx.grid(False)
     bx.set_xlabel("Days since the start of the test period")
-    bx.set_xlim(0, xmax)
-    fig.align_ylabels((ax, bx))
+    bx.set_xlim(x0, x1)
+    cax = bx.inset_axes([1.02, 0., .025, 1.])
+    cb = fig.colorbar(im, cax=cax, ticks=[0, 1])
+    cb.outline.set_visible(False)
+    cb.ax.tick_params(labelsize=6, length=0, pad=1.5)
+    bx.set_title(r"Daily mean multiplier $\lambda_k$", loc="left", fontsize=7, pad=2)
+    fig.align_ylabels((cx, ax, bx))
     fig.savefig(out, bbox_inches="tight")
     plt.close(fig)
+
     eps = 1e-9 * budget[-1]
     stats = {k: dict(violated_issues=int(np.sum(v > eps)), issues=len(v), max_gap_pct=round(float(v.max()), 2),
                      last_violation_day=round(float(days[v > eps].max()), 1) if np.any(v > eps) else None,
@@ -155,7 +192,8 @@ def trajectory(path, proposal, alpha, out, xmax=None):
     dep = np.abs(q - b).mean((1, 2))
     peak = int(np.argmax(np.where(win, dep, -np.inf)))
     stats["peak"] = dict(day=round(float(days[peak]), 2), departure_ratio=round(float(dep[peak] / np.median(dep)), 0),
-                         cert_lambda=round(float(lam["exact"][peak]), 2))
+                         cert_lambda=round(float(lam["exact"][peak]), 2),
+                         flow_ratio=round(float(np.nanmax(flow[win])), 1))
     for k in ("realized", "myopic", "exact"):
         after = np.arange(len(days)) > peak
         stop = np.where(after & (lam[k] == 0))[0]
@@ -167,7 +205,7 @@ def trajectory(path, proposal, alpha, out, xmax=None):
         stats[k]["full_again_day"] = round(float(days[full[0]]), 2) if len(full) else None
     post = (np.arange(len(days)) >= peak) & win
     stats["exact"]["multipliers_from_peak"] = [round(float(v), 2) for v in lam["exact"][peak:peak + 4]]
-    stats["exact"]["cut_days"] = [int(d) for d in x[(x >= days[peak] - 1) & (x <= xmax) & (mean < .9)]]
+    stats["exact"]["cut_days"] = [int(d) for d in x[(x >= days[peak] - 1) & (x <= x1) & (mean < .9)]]
     j = int(np.argmax(np.where(post, gap["exact"], -np.inf)))
     stats["exact"]["closest_after_peak"] = dict(day=round(float(days[j]), 2), gap_pct=round(float(gap["exact"][j]), 2))
     stats["full"]["max_day"] = round(float(days[int(np.argmax(gap["full"]))]), 2)
@@ -235,7 +273,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", default="river/new29_01183500.npz")
     ap.add_argument("--proposal", default="ft_full")
-    ap.add_argument("--days", type=float, default=150.)
+    ap.add_argument("--window", type=float, nargs=2, default=(55., 145.))
     ap.add_argument("--alpha", type=float, default=.02)
     args = ap.parse_args()
     FIG.mkdir(parents=True, exist_ok=True)
@@ -248,7 +286,7 @@ def main():
         stride_plot(st, FIG / "stride.pdf")
     if args.site:
         path = RESULTS / "certified_proposals_s4" / args.site
-        print(trajectory(path, args.proposal, args.alpha, FIG / "trajectory.pdf", args.days))
+        print(trajectory(path, args.proposal, args.alpha, FIG / "trajectory.pdf", tuple(args.window)))
 
 
 if __name__ == "__main__":
